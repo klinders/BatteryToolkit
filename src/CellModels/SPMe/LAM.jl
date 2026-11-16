@@ -30,6 +30,7 @@ function StressDriven(; name, p::BatteryToolkit.SideReactionParameters, s::Batte
         t
         β_LAM = 2.7778e-07 # LAM rate constant
         m_LAM = 2.0 # LAM stress exponent
+        σ_c = s.stress_critical 
     end
     
     R = 8.314 # Universal gas constant
@@ -65,7 +66,7 @@ function StressDriven(; name, p::BatteryToolkit.SideReactionParameters, s::Batte
     σₕ_min = σₕ * 0
 
     eqns = [
-        j_lam ~ -β_LAM*((σₕ_t - σₕ_min) / s.stress_critical)^m_LAM,
+        j_lam ~ -β_LAM*((σₕ_t - σₕ_min) / σ_c)^m_LAM,
         Dt(lli) ~ -V * c_r.u * j_lam,
         Q_loss ~ lli * F / 3600
     ]
