@@ -27,8 +27,14 @@ sol = simulate(sys, exp, Rodas4())
 ```
 """
 function simulate(sys::ModelingToolkit.AbstractSystem, experiment::Experiment, args...; parameters=nothing, kwargs...)
-    u0 = parameters!==nothing ? [[sys.Pin=>experiment.p0, sys.Iin=>0]; parameters] : [sys.Pin=>experiment.p0, sys.Iin=>0]
+    
+    u0 = [sys.Pin=>experiment.p0, sys.Iin=>0]
     prob = ODEProblem(sys, u0, (0.0,experiment.tend))
+    
+    if parameters !== nothing
+        prob = remake(prob, p=parameters, build_initializeprob=false)
+    end
+
     integrator = init(prob,args...; tstops=experiment.tstops, save_everystep=false, kwargs...)
 
     time_scale, time_unit, time_symbol = format_time(experiment.tend)

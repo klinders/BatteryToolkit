@@ -4,18 +4,19 @@ using ModelingToolkitStandardLibrary.Electrical
 using DataFrames
 
 """
-    SingleCellPack(; name, params=Chen2020(), config=(96,3), Qcell=5)
+    SingleCellPack(; name, params=Chen2020(), config=(96,3), Qcell=5, cell_model=SPMe)
 
 Create a single battery cell pack with configurable series/parallel arrangement.
 
 Builds a ModelingToolkit system representing a battery pack of series-parallel connected cells.
-Each cell is modeled using the SPMe (Single Particle Model with Electrolyte) framework.
+Each cell is modeled using `cell_model`, by default the SPMe (Single Particle Model with Electrolyte).
 
 # Keyword Arguments
 - `name`: System name for ModelingToolkit (required)
 - `params::BatteryParameters`: Parameter set for the cell model (default: Chen2020 parameters)
 - `config::Tuple{Int,Int}`: Series and parallel configuration, `(n_series, n_parallel)` (default: 96 series, 3 parallel)
 - `Qcell::Float64`: Nominal cell capacity in Ah (default: 5 Ah)
+- `cell_model`: Cell model constructor with the SPMe interface, e.g. `SPMe` or `WangEtAl2014` (default: `SPMe`)
 
 # Returns
 - ModelingToolkit system with inputs (Pin, Iin, Tin) and outputs (V, I)
@@ -30,7 +31,7 @@ params = OKane2022()
 pack = SingleCellPack(name=:pack, params=params, config=(96,3), Qcell=5)
 ```
 """
-function SingleCellPack(;name, params=Chen2020(), config=(96,3), Qcell=5, T::Union{Real,DataFrame}=298.15, kargs...)
+function SingleCellPack(;name, params=Chen2020(), config=(96,3), Qcell=5, T::Union{Real,DataFrame}=298.15, cell_model=SPMe, kargs...)
 
     @parameters begin
         t # Time variable
@@ -45,7 +46,7 @@ function SingleCellPack(;name, params=Chen2020(), config=(96,3), Qcell=5, T::Uni
         I(t)
     end
 
-    @named cell = SPMe(params=params, Q=Qcell) # Battery cell model
+    @named cell = cell_model(params=params, Q=Qcell) # Battery cell model
     @named power = RealInput(guess=0)
     @named current = RealInput(guess=0)
 

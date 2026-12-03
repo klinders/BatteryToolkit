@@ -13,8 +13,9 @@ include("ParameterSets/OKane2022.jl")
 export Chen2020, OKane2022, BatteryParameters
 
 include("CellModels/SPMe/SPMe.jl")
+include("CellModels/WangEtAl2014_f.jl")
 
-export SPMe
+export SPMe, WangEtAl2014
 
 include("ThermalModels/ConstantTemperature.jl")
 include("ThermalModels/AmbientTemperature.jl")
