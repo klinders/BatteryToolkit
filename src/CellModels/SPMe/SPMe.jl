@@ -19,6 +19,24 @@ include("ParticleCracking.jl")
 include("LAM.jl")
 include("CathodeDissolution.jl")
 
+
+# Thermal model
+const P_coeff_pos = (a1 = 0.04006, b1 = 0.2828, c1 = 0.0009855, a2 = -0.06656, b2 = 0.8032, c2 = 0.02179)
+const P_coeff_neg = (a0 = -0.111, b0 = 0.02901, a1 = 0.3562, b1 = 0.08308, c1 = 0.004621)
+
+function dUp_dT_f(z)
+    p = P_coeff_pos
+    val_mV = p.a1 * exp(-((z - p.b1)^2) / p.c1) + p.a2 * exp(-((z - p.b2)^2) / p.c2)
+    return val_mV * 1e-3
+end
+
+function dUn_dT_f(z)
+    p = P_coeff_neg
+    val_mV = p.a0 * z + p.b0 + p.a1 * exp(-((z - p.b1)^2) / p.c1)
+    return val_mV * 1e-3
+end
+
+
 """
 The SPMe model implemented based on [MarquisEtAl2019](@citet) and [BrosaPlanellaWidanage2023](@citet)
 
@@ -118,6 +136,16 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         aj_tot_ne(t)
 
         Rᵢ(t)
+
+        # Heat generation sources
+        Qᵢ(t)       
+        Qₛ(t)       
+        Qf(t)       
+        Q_rev(t)    
+        Q_total(t)  
+        Q_sei(t)
+        Q_cracking_sei(t), [guess=0.0]
+        Q_plating(t)
     end
     
     i_app = i/A
@@ -279,7 +307,17 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         LLI ~ Q_loss/Q,
 
         Dt(Q_Ah) ~ i/3600,
-        Dt(Qt_Ah) ~ abs(i)/3600
+        Dt(Qt_Ah) ~ abs(i)/3600,
+
+        # Heat generation sources
+        Qtᵢ ~ -i_app * ηᵣ / L,
+        Qtₛ ~ -i_app * Δϕₛ / L,
+        Qtf ~ -i_app * (side_reactions ? sei.ϕf_x : 0.0) / L,
+        Qt_rev ~ (i_app / L) * T.u * (dUn_dT_f(ne.z) - dUp_dT_f(pe.z)),
+        Qt_sei ~ -(side_reactions ? sei.j_sei_x * sei.ϕf_x : 0.0) / L,
+        Qt_cracking_sei ~ -(side_reactions ? cracking_n.j_sei_x * cracking_n.ϕf_x : 0.0) / L,
+        Qt_plating ~ -(side_reactions ? plating.j_stripping_x * plating.ϕf_x : 0.0) / L,
+        Qt_total ~ el.Qtₑ + Qtᵢ + Qtₛ + Qtf + Qt_rev + Qt_sei + Qt_cracking_sei + Qt_plating,
 
     ]
 

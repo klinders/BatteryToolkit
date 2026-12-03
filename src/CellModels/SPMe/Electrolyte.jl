@@ -89,6 +89,9 @@ function Electrolyte(;name, p::ElectrolyteParameters, g)
 
         Δϕₑ(t)
         ηₑ(t)
+
+        # Electrolyte heat generation
+        Qₑ(t)
     end
 
     function j(x)
@@ -166,6 +169,19 @@ function Electrolyte(;name, p::ElectrolyteParameters, g)
 
     ϕₑ_f = [ϕₑ_const + χ*R*T.u/F*M(cₑ[i]/c̄ₑ) - ϕi[i] for i in 1:g.Nₜ]
 
+        # Calculate Ohmic heat integrand using current and conductivity
+    f_ohm = [iₑ(x[i])^2 / B[i] for i in 1:g.Nₜ]
+
+    # Calculate spatial integral of Ohmic heat across cell
+    int_ohm = sum([
+        (f_ohm[1] + iₑ(0)^2 / B[1]) * x[1] / 2,
+        [(f_ohm[i] + f_ohm[i-1]) * (x[i] - x[i-1]) / 2 for i in 2:g.Nₜ]...,
+        f_ohm[end] * (L - x[end]) / 2
+    ])
+
+    # Average Ohmic heat over total length
+    q_ohm = int_ohm / L
+    
     eqns = [
         # REPLACED Ce[i+1] with Ce[i] to avoid index out of bounds error...
         
@@ -208,7 +224,10 @@ function Electrolyte(;name, p::ElectrolyteParameters, g)
         # [Dt(ϵ[i]) ~ 0 for i in 1:g.Nₜ]...,
         # Marquis 2019
         Δϕₑ ~ -i_app.u*(p.Lₙ/(3*κₙ) + p.Lₛ/(κₛ) + p.Lₚ/(3*κₚ)),
-        ηₑ ~ (Mₚ - Mₙ)χ*R*T.u/F
+        ηₑ ~ (Mₚ - Mₙ)χ*R*T.u/F,
+
+        # Total electrolyte heat combines Ohmic and concentration heat
+        Qₑ ~ q_ohm - i_app.u * ηₑ / L
     ]
 
     # Event working
