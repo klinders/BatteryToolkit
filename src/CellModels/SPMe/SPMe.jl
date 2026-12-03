@@ -90,6 +90,7 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
 
         # Δϕf(t)
         Δϕₙ_x(t)
+        Δϕₚ_x(t) # x-averaged cathode surface potential vs. Li (drives cathode dissolution)
         Δϕₙ_x2(t)
         (ϕₙ(t))[1:g.el.Nx[1]]
         (ϕₚ(t))[1:g.el.Nx[3]]
@@ -188,6 +189,8 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         [Δϕₙ[i] ~ ϕₙ[i] - el.ϕₑ[g.el.ixₙ[i]] for i in 1:Nn]...,
         [Δϕₚ[i] ~ ϕₚ[i] - el.ϕₑ[g.el.ixₚ[i]] for i in 1:Np]...,
         Δϕₙ_x ~ ne.U₀ + ϕ̄ₙ + ηᵣ̅n - sei.ϕf_x,
+        # ϕₛ - ϕₑ at the cathode surface = OCP + reaction overpotential (no film on the cathode)
+        Δϕₚ_x ~ pe.U₀ + ηᵣ̅p,
 
         # Electrolyte current density
         el.i_app.u ~ i_app,
@@ -246,7 +249,9 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         lam_p.σₜ.u ~ cracking_p.σₜ,
         lam_p.σᵣ.u ~ cracking_p.σᵣ,
         lam_p.c_r.u ~ pe.c_r,
-        cathode_diss.Δϕₛ.u ~ Δϕₙ_x,
+        # Cathode dissolution is driven by the cathode potential (was Δϕₙ_x, the anode
+        # potential ≈ 0.1 V, which made j_diss ≈ i₀·exp(-150) and the mechanism inert)
+        cathode_diss.Δϕₛ.u ~ Δϕₚ_x,
         cathode_diss.T.u ~ T.u,
         Dt(pe.ϵₛ) ~ lam_p.j_lam + cathode_diss.j_diss,
         

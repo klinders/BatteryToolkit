@@ -9,7 +9,10 @@ function DiffusionCurrent(; name, s::BatteryToolkit.SolidParticleParameters,V, g
     
     @parameters begin
         t
-        i₀ = 6.24e−04
+        # Rate constant in 1/s (j_diss is dϵₛ/dt). Off by default: dissolution used to be
+        # wired to the anode potential and was therefore never active, so the old default
+        # (6.24e-4) was never exercised; with Ediss = 4 V, i₀ ≈ 1e-12 gives ~1 %/yr LAM at 80 % SoC.
+        i₀ = 0.0
         Ediss = 4
     end
 
