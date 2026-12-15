@@ -1,7 +1,6 @@
 using ModelingToolkit
 using ModelingToolkitStandardLibrary.Blocks
 using ModelingToolkitStandardLibrary.Electrical
-using Unitful
 
 function WangEtAl2014(; name)
 

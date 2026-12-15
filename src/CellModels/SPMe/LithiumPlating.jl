@@ -309,6 +309,8 @@ function PartiallyReversiblePlating(; name, p::BatteryToolkit.SideReactionParame
         η_plating_x ~ sum(η_plating)/N,
         η_stripping_x ~ sum(η_stripping)/N,
         aj_stripping_x ~ sum(aj_stripping)/N,
+
+        ϕf_x ~ 0.0,
         
         Q_plating ~ c_plating_x*V*F/3600,
         Q_dead ~ c_dead_x*V*F/3600,

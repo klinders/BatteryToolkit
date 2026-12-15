@@ -73,7 +73,7 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
     # Electrical ports
     @named p = Pin()
     @named n = Pin()
-    @named T = RealInput(guess=298.15)
+    @named T = RealInput()
 
     # @named Q = RealOutput()
     @named pe = SolidParticle(p=params.p, g=g.pe)
@@ -138,14 +138,14 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         Rᵢ(t)
 
         # Heat generation sources
-        Qᵢ(t)       
-        Qₛ(t)       
-        Qf(t)       
-        Q_rev(t)    
-        Q_total(t)  
-        Q_sei(t)
-        Q_cracking_sei(t), [guess=0.0]
-        Q_plating(t)
+        Qtᵢ(t)       
+        Qtₛ(t)       
+        Qtf(t)       
+        Qt_rev(t)    
+        Qt_total(t)  
+        Qt_sei(t)
+        Qt_cracking_sei(t), [guess=0.0]
+        Qt_plating(t)
     end
     
     i_app = i/A
@@ -236,12 +236,9 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         sei.T.u ~ T.u,
         sei.aₖ.u ~ ne.aₖ,
         [sei.Δϕₛ.u[i] ~ Δϕₙ_x for i in 1:Nn]...,
-        sei.k_sei ~ k_sei,
-        sei.D_ec ~ D_ec,
-        sei.α ~ α,
-        cracking_n.k_sei ~ k_sei,
-        cracking_n.D_ec ~ D_ec,
-        cracking_n.α ~ α,
+        # SEI parameters (k_sei, D_ec, α) are shared with the submodels through
+        # `param_links` below, not through equations: an equation between two
+        # parameters becomes an initialization constraint that cannot be met.
         # sei.D_sol ~ D_sol,
 
         # # Li plating
@@ -329,5 +326,22 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         ]=>(abort!,(;))
     ]
 
-    return System(eqns, t; name=name,systems=submodels, continuous_events=events)
+    # The submodel SEI parameters default to the cell-level parameters, so setting
+    # e.g. `cell.α` also sets `cell.sei.α` and `cell.cracking_n.α`.
+    param_links = Dict(
+        sei.k_sei => k_sei,
+        sei.D_ec => D_ec,
+        sei.α => α,
+        cracking_n.k_sei => k_sei,
+        cracking_n.D_ec => D_ec,
+        cracking_n.α => α,
+    )
+
+    # α, k_sei and D_ec no longer appear in any equation, so the automatic variable
+    # discovery would drop them. Discover everything else first, then add them explicitly.
+    discovered = System(eqns, t; name=name, systems=submodels)
+    vars = ModelingToolkit.get_unknowns(discovered)
+    pars = unique([ModelingToolkit.get_ps(discovered); ModelingToolkit.unwrap.([k_sei, D_ec, α])])
+
+    return System(eqns, t, vars, pars; name=name,systems=submodels, continuous_events=events, defaults=param_links)
 end

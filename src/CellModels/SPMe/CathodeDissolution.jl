@@ -20,7 +20,7 @@ function DiffusionCurrent(; name, s::BatteryToolkit.SolidParticleParameters,V, g
     F = 96485 # Faraday's constant
     N = g.el.Nx[1]
 
-    @named T = RealInput(guess=298.15)
+    @named T = RealInput()
     @named Δϕₛ = RealInput()
 
     # Time derivative operator

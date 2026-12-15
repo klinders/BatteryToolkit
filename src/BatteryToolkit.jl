@@ -13,13 +13,14 @@ include("ParameterSets/OKane2022.jl")
 export Chen2020, OKane2022, BatteryParameters
 
 include("CellModels/SPMe/SPMe.jl")
+include("CellModels/WangEtAl2014_f.jl")
 
-export SPMe
+export SPMe, WangEtAl2014
 
 include("ThermalModels/ConstantTemperature.jl")
 include("ThermalModels/AmbientTemperature.jl")
 
-export ConstantTemperature
+export ConstantTemperature, AmbientTemperature, ConstantIrradiation, SolarIrradiation
 
 include("experiment.jl")
 
@@ -28,7 +29,8 @@ export Experiment,AbstractStep,PowerStep,CurrentStep,DriveStep,RestStep,ChargeSt
 include("solvers.jl")
 include("PackModels/SingleCellPack.jl")
 include("PackModels/MultiCellPack.jl")
+include("PackModels/SimpleEVModel.jl")
 
-export SingleCellPack, MultiCellPack, simulate
+export SingleCellPack, MultiCellPack, SimpleEVModel, simulate
 
 end  # module BatteryToolkit

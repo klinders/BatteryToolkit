@@ -49,7 +49,7 @@ function Electrolyte(;name, p::ElectrolyteParameters, g)
     @named j_n = RealInput() # Electrolyte current density in negative electrode
     @named j_p = RealInput() # Electrolyte current density in positive electrode
 
-    @named T = RealInput(guess=298.15)
+    @named T = RealInput()
     @named Δϕₙ = RealInput()
     @named ϕₛn = RealInput()
 
@@ -91,7 +91,7 @@ function Electrolyte(;name, p::ElectrolyteParameters, g)
         ηₑ(t)
 
         # Electrolyte heat generation
-        Qₑ(t)
+        Qtₑ(t)
     end
 
     function j(x)
@@ -227,7 +227,7 @@ function Electrolyte(;name, p::ElectrolyteParameters, g)
         ηₑ ~ (Mₚ - Mₙ)χ*R*T.u/F,
 
         # Total electrolyte heat combines Ohmic and concentration heat
-        Qₑ ~ q_ohm - i_app.u * ηₑ / L
+        Qtₑ ~ q_ohm - i_app.u * ηₑ / L
     ]
 
     # Event working
