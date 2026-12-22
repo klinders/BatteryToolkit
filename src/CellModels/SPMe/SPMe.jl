@@ -53,8 +53,8 @@ The SPMe model implemented based on [MarquisEtAl2019](@citet) and [BrosaPlanella
 
 **State of charge**
 
-`soc` is counted charge, as on a cycler or in a BMS: `d(soc)/dt = i / (3600 Q_nom)`,
-with `i > 0` on charge. It is not rescaled when the cell ages, so a fixed SoC window
+`soc` is counted charge, as on a cycler or in a BMS: `d(soc)/dt = -i / (3600 Q_nom)`,
+with `i > 0` on discharge. It is not rescaled when the cell ages, so a fixed SoC window
 moves a fixed charge. Side reactions make it drift from the real lithiation; an
 experiment resets it in an event affect, for example to 0 at the discharge cut-off
 voltage and to 1 at the end of a full charge. The electrode stoichiometries are
@@ -197,7 +197,7 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, Q_nom=0, soc₀=1.0
         el.T.u ~ T.u,
         pe.T.u ~ T.u,
         ne.T.u ~ T.u,
-        Dt(soc) ~ i/(3600*Q_nom),
+        Dt(soc) ~ -i/(3600*Q_nom), # i > 0 is discharge
 
         # temp
         aj_tot_ne ~ i_app/params.e.Lₙ,
