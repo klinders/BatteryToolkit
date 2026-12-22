@@ -44,11 +44,24 @@ The SPMe model implemented based on [MarquisEtAl2019](@citet) and [BrosaPlanella
 - `name` (optional) defaults to SPMe
 - `params ::BatteryParameters` Parameters from the given parameter set
 - `Q ::Real` (optional) The capacity of the cell in Ah
+- `Q_nom ::Real` (optional) The capacity in Ah that the state of charge `soc` is counted
+  in. Defaults to `Q`
+- `soc₀ ::Real` (optional) Initial state of charge. Defaults to 1, a full cell (the initial
+  particle concentrations of the parameter sets)
 - `N ::Dict(:Nₓ=>[::Int, ::Int, ::Int], :Nᵣ=>[::Int, ::Int])` (optional) number of mesh nodes in the particles and electrolyte
 - `side_reactions ::Bool` (optional) enable side reactions
 
+**State of charge**
+
+`soc` is counted charge, as on a cycler or in a BMS: `d(soc)/dt = i / (3600 Q_nom)`,
+with `i > 0` on charge. It is not rescaled when the cell ages, so a fixed SoC window
+moves a fixed charge. Side reactions make it drift from the real lithiation; an
+experiment resets it in an event affect, for example to 0 at the discharge cut-off
+voltage and to 1 at the end of a full charge. The electrode stoichiometries are
+`ne.z` and `pe.z` (particle surface).
+
 """
-function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,10,10], :Nᵣ=>[10,10]), side_reactions=true)
+function SPMe(; name="SPMe", params::BatteryParameters, Q=0, Q_nom=0, soc₀=1.0, N=Dict(:Nₓ=>[10,10,10], :Nᵣ=>[10,10]), side_reactions=true)
     @parameters begin
         t # Time variable
         k_sei = 2.76e-18
@@ -62,6 +75,9 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
     
     if Q==0
         Q = params.Q₀
+    end
+    if Q_nom==0
+        Q_nom = Q
     end
 
     Nn = length(g.el.ixₙ)
@@ -94,7 +110,7 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         # Terminal voltage and current
         v(t), [guess=params.p.Uₖ(params.p.c₀/params.p.c₊) - params.n.Uₖ(params.n.c₀/params.n.c₊)]
         i(t)
-        soc(t)
+        soc(t) = soc₀ # Counted state of charge (see the docstring)
 
         U₀(t)
         ηᵣ(t)
@@ -181,7 +197,7 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         el.T.u ~ T.u,
         pe.T.u ~ T.u,
         ne.T.u ~ T.u,
-        soc ~ ne.z,
+        Dt(soc) ~ i/(3600*Q_nom),
 
         # temp
         aj_tot_ne ~ i_app/params.e.Lₙ,
