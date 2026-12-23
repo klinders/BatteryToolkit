@@ -25,7 +25,7 @@ export ConstantTemperature, AmbientTemperature, ConstantIrradiation, SolarIrradi
 
 include("experiment.jl")
 
-export Experiment,AbstractStep,PowerStep,CurrentStep,DriveStep,RestStep,ChargeStep,step!, get_p0
+export Experiment,AbstractStep,PowerStep,CurrentStep,DriveStep,RestStep,ChargeStep,step!, get_p0, get_i0
 
 include("solvers.jl")
 include("PackModels/SingleCellPack.jl")

@@ -27,7 +27,7 @@ sol = simulate(sys, exp, Rodas4())
 ```
 """
 function simulate(sys::ModelingToolkit.AbstractSystem, experiment::Experiment, args...; parameters=nothing, kwargs...)
-    u0 = parameters!==nothing ? [[sys.Pin=>experiment.p0, sys.Iin=>0]; parameters] : [sys.Pin=>experiment.p0, sys.Iin=>0]
+    u0 = parameters!==nothing ? [[sys.Pin=>experiment.p0, sys.Iin=>experiment.i0]; parameters] : [sys.Pin=>experiment.p0, sys.Iin=>experiment.i0]
     prob = ODEProblem(sys, u0, (0.0,experiment.tend))
     integrator = init(prob,args...; tstops=experiment.tstops, save_everystep=false, kwargs...)
 
