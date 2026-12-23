@@ -70,7 +70,11 @@ struct DriveStep <: AbstractStep
 end
 
 """
-Get the initial value for the first step of the experiment. This is used to set the initial conditions for the simulation. The behavior depends on the specific step type (PowerStep, RestStep, ChargeStep, CurrentStep, DriveStep).
+Get the initial input power `Pin` (W) for the first step of the experiment. This is used to set the initial conditions for the simulation. The behavior depends on the specific step type (PowerStep, RestStep, ChargeStep, CurrentStep, DriveStep).
+
+It must equal the input the step's `step!` sets: an input set by `set_u!` before the first
+integrator step is not applied (the first step starts from the initial state), so the first
+step would run at this value. See also [`get_i0`](@ref).
 """
 function get_p0(s::AbstractStep)
     error("get_p0 not implemented for step type $(typeof(s))")
@@ -81,7 +85,7 @@ function get_p0(s::PowerStep)
 end
 
 function get_p0(s::CurrentStep)
-    return -s.value*4.2
+    return 0
 end
 
 function get_p0(s::DriveStep)
@@ -95,6 +99,14 @@ end
 function get_p0(s::RestStep)
     return 0
 end
+
+"""
+Get the initial input current `Iin` (A) for the first step of the experiment, the
+counterpart of [`get_p0`](@ref) for current-controlled steps. Defaults to 0.
+"""
+get_i0(s::AbstractStep) = 0
+
+get_i0(s::CurrentStep) = -s.value
 
 
 
@@ -116,7 +128,8 @@ simulation with the `simulate()` function.
 - `tstops::Vector{Float64}`: Cumulative time at end of each step except the last (s)
 - `tend::Float64}`: Total simulation duration (s)
 - `step_count::Int64`: Number of steps
-- `p0::Float64`: Initial power/current value (W or A)
+- `p0::Float64`: Initial input power `Pin` (W), from [`get_p0`](@ref)
+- `i0::Float64`: Initial input current `Iin` (A), from [`get_i0`](@ref)
 - `start_time::DateTime`: Experiment start timestamp
 
 # Example
@@ -136,6 +149,7 @@ struct Experiment
     tend::Float64
     step_count::Int64
     p0::Float64
+    i0::Float64
     start_time::DateTime
     end_time::DateTime
     Experiment(steps::Vector{T} where T<:AbstractStep; start_time::DateTime=DateTime(2020, 1, 1)) = begin
@@ -146,7 +160,8 @@ struct Experiment
         pop!(tstops)
         step_count = length(steps)
         p0 = get_p0(steps[1])
-        return new(steps, tstops, tend, step_count, p0, start_time, end_time)
+        i0 = get_i0(steps[1])
+        return new(steps, tstops, tend, step_count, p0, i0, start_time, end_time)
     end
 end
 
@@ -206,11 +221,16 @@ end
 function step!(integrator::SciMLBase.DEIntegrator, sys::ModelingToolkit.AbstractSystem, step::CurrentStep)
     t_start = integrator.t
 
+    # Set the input once. `u_modified!` restarts the solver, and the multistep (BDF) solvers
+    # lose charge at every restart: setting it every second, QNDF passed ~15 % less charge
+    # over a discharge than requested, FBDF ~2 %.
+    set_u!(integrator, sys.Pin, 0)
+    set_u!(integrator, sys.Iin, -step.value)
+    u_modified!(integrator, true)
+
+    # Advance in chunks of at most 1 s, to stop at the first failed step
     while integrator.t - t_start < step.period
-        set_u!(integrator, sys.Pin, 0)
-        set_u!(integrator, sys.Iin, -step.value)
-        u_modified!(integrator, true)
-        OrdinaryDiffEq.step!(integrator, 1, true)
+        OrdinaryDiffEq.step!(integrator, min(1, step.period - (integrator.t - t_start)), true)
         if integrator.sol.retcode != SciMLBase.ReturnCode.Success
             @warn "Simulation step terminated at t=$(round(integrator.t,digits=2))"
             break

@@ -35,7 +35,7 @@ function NoMechanics(; name, p::BatteryToolkit.SideReactionParameters, s::Batter
     N = g.el.Nx[1]
 
     @named J = RealInput()
-    @named T = RealInput(guess=298.15)
+    @named T = RealInput()
     @named Δϕₛ = RealInputArray(nin=N)
     @named aₖ = RealInput(guess=s.aₖ)
 

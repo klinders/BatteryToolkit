@@ -19,17 +19,19 @@ export SPMe, WangEtAl2014
 
 include("ThermalModels/ConstantTemperature.jl")
 include("ThermalModels/AmbientTemperature.jl")
+include("ThermalModels/CoreSurfaceThermal.jl")
 
-export ConstantTemperature
+export ConstantTemperature, AmbientTemperature, ConstantIrradiation, SolarIrradiation, CoreSurfaceThermal
 
 include("experiment.jl")
 
-export Experiment,AbstractStep,PowerStep,CurrentStep,DriveStep,RestStep,ChargeStep,step!, get_p0
+export Experiment,AbstractStep,PowerStep,CurrentStep,DriveStep,RestStep,ChargeStep,step!, get_p0, get_i0
 
 include("solvers.jl")
 include("PackModels/SingleCellPack.jl")
 include("PackModels/MultiCellPack.jl")
+include("PackModels/SimpleEVModel.jl")
 
-export SingleCellPack, MultiCellPack, simulate
+export SingleCellPack, MultiCellPack, SimpleEVModel, simulate
 
 end  # module BatteryToolkit

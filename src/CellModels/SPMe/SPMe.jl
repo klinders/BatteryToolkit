@@ -19,6 +19,24 @@ include("ParticleCracking.jl")
 include("LAM.jl")
 include("CathodeDissolution.jl")
 
+
+# Thermal model
+const P_coeff_pos = (a1 = 0.04006, b1 = 0.2828, c1 = 0.0009855, a2 = -0.06656, b2 = 0.8032, c2 = 0.02179)
+const P_coeff_neg = (a0 = -0.111, b0 = 0.02901, a1 = 0.3562, b1 = 0.08308, c1 = 0.004621)
+
+function dUp_dT_f(z)
+    p = P_coeff_pos
+    val_mV = p.a1 * exp(-((z - p.b1)^2) / p.c1) + p.a2 * exp(-((z - p.b2)^2) / p.c2)
+    return val_mV * 1e-3
+end
+
+function dUn_dT_f(z)
+    p = P_coeff_neg
+    val_mV = p.a0 * z + p.b0 + p.a1 * exp(-((z - p.b1)^2) / p.c1)
+    return val_mV * 1e-3
+end
+
+
 """
 The SPMe model implemented based on [MarquisEtAl2019](@citet) and [BrosaPlanellaWidanage2023](@citet)
 
@@ -26,11 +44,31 @@ The SPMe model implemented based on [MarquisEtAl2019](@citet) and [BrosaPlanella
 - `name` (optional) defaults to SPMe
 - `params ::BatteryParameters` Parameters from the given parameter set
 - `Q ::Real` (optional) The capacity of the cell in Ah
+- `Q_nom ::Real` (optional) The capacity in Ah that the state of charge `soc` is counted
+  in. Defaults to `Q`
+- `soc₀ ::Real` (optional) Initial state of charge. Defaults to 1, a full cell (the initial
+  particle concentrations of the parameter sets)
 - `N ::Dict(:Nₓ=>[::Int, ::Int, ::Int], :Nᵣ=>[::Int, ::Int])` (optional) number of mesh nodes in the particles and electrolyte
 - `side_reactions ::Bool` (optional) enable side reactions
 
+**State of charge**
+
+`soc` is counted charge, as on a cycler or in a BMS: `d(soc)/dt = -i / (3600 Q_nom)`,
+with `i > 0` on discharge. It is not rescaled when the cell ages, so a fixed SoC window
+moves a fixed charge. Side reactions make it drift from the real lithiation; an
+experiment resets it in an event affect, for example to 0 at the discharge cut-off
+voltage and to 1 at the end of a full charge. The electrode stoichiometries are
+`ne.z` and `pe.z` (particle surface).
+
+**Heat generation**
+
+`Qt_total` is the heat generated per unit volume of the electrode sandwich (W/m³), and
+`Q_heat = Qt_total⋅A⋅L` the heat of the whole cell in W, with `A` the electrode area and
+`L` the sandwich thickness. Feed `Q_heat` to a thermal model such as
+[`CoreSurfaceThermal`](@ref).
+
 """
-function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,10,10], :Nᵣ=>[10,10]), side_reactions=true)
+function SPMe(; name="SPMe", params::BatteryParameters, Q=0, Q_nom=0, soc₀=1.0, N=Dict(:Nₓ=>[10,10,10], :Nᵣ=>[10,10]), side_reactions=true)
     @parameters begin
         t # Time variable
         k_sei = 2.76e-18
@@ -45,6 +83,9 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
     if Q==0
         Q = params.Q₀
     end
+    if Q_nom==0
+        Q_nom = Q
+    end
 
     Nn = length(g.el.ixₙ)
     Np = length(g.el.ixₚ)
@@ -55,7 +96,7 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
     # Electrical ports
     @named p = Pin()
     @named n = Pin()
-    @named T = RealInput(guess=298.15)
+    @named T = RealInput()
 
     # @named Q = RealOutput()
     @named pe = SolidParticle(p=params.p, g=g.pe)
@@ -76,7 +117,7 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         # Terminal voltage and current
         v(t), [guess=params.p.Uₖ(params.p.c₀/params.p.c₊) - params.n.Uₖ(params.n.c₀/params.n.c₊)]
         i(t)
-        soc(t)
+        soc(t) = soc₀ # Counted state of charge (see the docstring)
 
         U₀(t)
         ηᵣ(t)
@@ -118,6 +159,17 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         aj_tot_ne(t)
 
         Rᵢ(t)
+
+        # Heat generation sources
+        Qtᵢ(t)       
+        Qtₛ(t)       
+        Qtf(t)       
+        Qt_rev(t)    
+        Qt_total(t)  # Total heat generation in W/m³ of electrode sandwich (A⋅L)
+        Q_heat(t)    # Total heat generation of the cell in W
+        Qt_sei(t)
+        Qt_cracking_sei(t), [guess=0.0]
+        Qt_plating(t)
     end
     
     i_app = i/A
@@ -153,7 +205,7 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         el.T.u ~ T.u,
         pe.T.u ~ T.u,
         ne.T.u ~ T.u,
-        soc ~ ne.z,
+        Dt(soc) ~ -i/(3600*Q_nom), # i > 0 is discharge
 
         # temp
         aj_tot_ne ~ i_app/params.e.Lₙ,
@@ -208,12 +260,9 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         sei.T.u ~ T.u,
         sei.aₖ.u ~ ne.aₖ,
         [sei.Δϕₛ.u[i] ~ Δϕₙ_x for i in 1:Nn]...,
-        sei.k_sei ~ k_sei,
-        sei.D_ec ~ D_ec,
-        sei.α ~ α,
-        cracking_n.k_sei ~ k_sei,
-        cracking_n.D_ec ~ D_ec,
-        cracking_n.α ~ α,
+        # SEI parameters (k_sei, D_ec, α) are shared with the submodels through
+        # `param_links` below, not through equations: an equation between two
+        # parameters becomes an initialization constraint that cannot be met.
         # sei.D_sol ~ D_sol,
 
         # # Li plating
@@ -279,7 +328,18 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         LLI ~ Q_loss/Q,
 
         Dt(Q_Ah) ~ i/3600,
-        Dt(Qt_Ah) ~ abs(i)/3600
+        Dt(Qt_Ah) ~ abs(i)/3600,
+
+        # Heat generation sources
+        Qtᵢ ~ -i_app * ηᵣ / L,
+        Qtₛ ~ -i_app * Δϕₛ / L,
+        Qtf ~ -i_app * (side_reactions ? sei.ϕf_x : 0.0) / L,
+        Qt_rev ~ (i_app / L) * T.u * (dUn_dT_f(ne.z) - dUp_dT_f(pe.z)),
+        Qt_sei ~ -(side_reactions ? sei.j_sei_x * sei.ϕf_x : 0.0) / L,
+        Qt_cracking_sei ~ -(side_reactions ? cracking_n.j_sei_x * cracking_n.ϕf_x : 0.0) / L,
+        Qt_plating ~ -(side_reactions ? plating.j_stripping_x * plating.ϕf_x : 0.0) / L,
+        Qt_total ~ el.Qtₑ + Qtᵢ + Qtₛ + Qtf + Qt_rev + Qt_sei + Qt_cracking_sei + Qt_plating,
+        Q_heat ~ Qt_total*A*L,
 
     ]
 
@@ -291,5 +351,22 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, N=Dict(:Nₓ=>[10,1
         ]=>(abort!,(;))
     ]
 
-    return System(eqns, t; name=name,systems=submodels, continuous_events=events)
+    # The submodel SEI parameters default to the cell-level parameters, so setting
+    # e.g. `cell.α` also sets `cell.sei.α` and `cell.cracking_n.α`.
+    param_links = Dict(
+        sei.k_sei => k_sei,
+        sei.D_ec => D_ec,
+        sei.α => α,
+        cracking_n.k_sei => k_sei,
+        cracking_n.D_ec => D_ec,
+        cracking_n.α => α,
+    )
+
+    # α, k_sei and D_ec no longer appear in any equation, so the automatic variable
+    # discovery would drop them. Discover everything else first, then add them explicitly.
+    discovered = System(eqns, t; name=name, systems=submodels)
+    vars = ModelingToolkit.get_unknowns(discovered)
+    pars = unique([ModelingToolkit.get_ps(discovered); ModelingToolkit.unwrap.([k_sei, D_ec, α])])
+
+    return System(eqns, t, vars, pars; name=name,systems=submodels, continuous_events=events, defaults=param_links)
 end
