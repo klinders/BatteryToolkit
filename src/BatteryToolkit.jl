@@ -19,8 +19,9 @@ export SPMe, WangEtAl2014
 
 include("ThermalModels/ConstantTemperature.jl")
 include("ThermalModels/AmbientTemperature.jl")
+include("ThermalModels/CoreSurfaceThermal.jl")
 
-export ConstantTemperature, AmbientTemperature, ConstantIrradiation, SolarIrradiation
+export ConstantTemperature, AmbientTemperature, ConstantIrradiation, SolarIrradiation, CoreSurfaceThermal
 
 include("experiment.jl")
 

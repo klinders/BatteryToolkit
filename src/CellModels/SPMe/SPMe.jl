@@ -60,6 +60,13 @@ experiment resets it in an event affect, for example to 0 at the discharge cut-o
 voltage and to 1 at the end of a full charge. The electrode stoichiometries are
 `ne.z` and `pe.z` (particle surface).
 
+**Heat generation**
+
+`Qt_total` is the heat generated per unit volume of the electrode sandwich (W/m³), and
+`Q_heat = Qt_total⋅A⋅L` the heat of the whole cell in W, with `A` the electrode area and
+`L` the sandwich thickness. Feed `Q_heat` to a thermal model such as
+[`CoreSurfaceThermal`](@ref).
+
 """
 function SPMe(; name="SPMe", params::BatteryParameters, Q=0, Q_nom=0, soc₀=1.0, N=Dict(:Nₓ=>[10,10,10], :Nᵣ=>[10,10]), side_reactions=true)
     @parameters begin
@@ -158,7 +165,8 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, Q_nom=0, soc₀=1.0
         Qtₛ(t)       
         Qtf(t)       
         Qt_rev(t)    
-        Qt_total(t)  
+        Qt_total(t)  # Total heat generation in W/m³ of electrode sandwich (A⋅L)
+        Q_heat(t)    # Total heat generation of the cell in W
         Qt_sei(t)
         Qt_cracking_sei(t), [guess=0.0]
         Qt_plating(t)
@@ -331,6 +339,7 @@ function SPMe(; name="SPMe", params::BatteryParameters, Q=0, Q_nom=0, soc₀=1.0
         Qt_cracking_sei ~ -(side_reactions ? cracking_n.j_sei_x * cracking_n.ϕf_x : 0.0) / L,
         Qt_plating ~ -(side_reactions ? plating.j_stripping_x * plating.ϕf_x : 0.0) / L,
         Qt_total ~ el.Qtₑ + Qtᵢ + Qtₛ + Qtf + Qt_rev + Qt_sei + Qt_cracking_sei + Qt_plating,
+        Q_heat ~ Qt_total*A*L,
 
     ]
 
