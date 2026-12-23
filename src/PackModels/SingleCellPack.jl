@@ -25,7 +25,7 @@ Each cell is modeled using the SPMe (Single Particle Model with Electrolyte) fra
   the can temperature is `thermal.T_surf`. All cells of the pack are identical and see
   the same ambient, so the model is that of one cell.
 - `thermal_params::NamedTuple`: Keyword arguments for [`CoreSurfaceThermal`](@ref), e.g.
-  `(R_u=10.0,)` (default: its LG M50T values)
+  `(R_u=10.0,)` (default: its LG M50 values)
 
 # Returns
 - ModelingToolkit system with inputs (Pin, Iin, Tin) and outputs (V, I)
